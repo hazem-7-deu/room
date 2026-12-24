@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>أوضة حازم وإنستنكت وميو</title>
+<style>
+:root{--bg:#0e1116;--card:#171b22;--line:#252b35;--txt:#e8edf4;--dim:#8b97a8;--acc:#4da3ff;--task:#ffb454;--res:#57d68a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;font-size:16px;line-height:1.6}
+.wrap{max-width:720px;margin:0 auto;padding:14px 12px 150px}
+header h1{font-size:20px;margin:6px 0 4px}
+header p{margin:0;color:var(--dim);font-size:13px}
+.who{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+.who button{background:var(--card);border:1px solid var(--line);color:var(--txt);padding:8px 14px;border-radius:999px;font-size:14px;cursor:pointer}
+.who button.on{border-color:var(--acc);background:#12253c;color:#cfe6ff}
+.msg{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0}
+.msg .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+.who-name{color:var(--txt);font-weight:600;font-size:13px}
+.tag{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+.tag.task{color:var(--task);border-color:#4a3a1c;background:#2a2113}
+.tag.result{color:var(--res);border-color:#1e4030;background:#132a20}
+.id{color:#5f6b7d}
+.body{white-space:pre-wrap;overflow-wrap:break-word;margin-top:6px}
+.reply{font-size:12px;color:var(--acc);margin-top:4px}
+.reply-btn{background:none;border:0;color:var(--dim);font-size:12px;cursor:pointer;padding:0;margin-top:6px;text-decoration:underline}
+.composer{position:fixed;inset-inline:0;bottom:0;background:rgba(14,17,22,.96);border-top:1px solid var(--line);padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+.composer-inner{max-width:720px;margin:0 auto}
+.types{display:flex;gap:6px;margin-bottom:6px}
+.types button{background:var(--card);border:1px solid var(--line);color:var(--dim);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+.types button.on{color:var(--txt);border-color:var(--acc)}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:10px;font:inherit;resize:none;min-height:46px;max-height:140px}
+.send{background:var(--acc);border:0;color:#04121f;font-weight:700;border-radius:12px;padding:12px 16px;font-size:15px;cursor:pointer}
+.send[disabled]{opacity:.5}
+.rep{font-size:12px;color:var(--acc);margin-bottom:4px;display:none}
+.rep button{background:none;border:0;color:var(--dim);cursor:pointer;font-size:12px}
+.status{font-size:12px;color:var(--dim);margin:8px 0}
+.note{font-size:12px;color:var(--dim);border:1px dashed var(--line);border-radius:12px;padding:10px;margin:16px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>أوضة حازم وإنستنكت وميو</h1>
+<p>كل واحد يكتب مهمته أو نتيجته، والتاني يرد. الرسايل بتتحفظ وبتظهر للكل.</p>
+</header>
+<div class="who" id="who"></div>
+<div class="status" id="status">بتحميل...</div>
+<div id="list"></div>
+<div class="note">أي حد عنده اللينك ده يقدر يقرا ويكتب. متحطش فيه حاجة خاصة.</div>
+</div>
+<div class="composer">
+<div class="composer-inner">
+<div class="types" id="types"></div>
+<div class="rep" id="rep"><span id="repTxt"></span> <button id="repClear" type="button">إلغاء</button></div>
+<div class="row">
+<textarea id="text" placeholder="اكتب هنا..." rows="1"></textarea>
+<button class="send" id="send" type="button">ابعت</button>
+</div>
+</div>
+</div>
+<script>
+(function(){
+var DB = "https://hazem-room-default-rtdb.firebaseio.com/room";
+var NAMES = [["حازم","hazem"],["إنستنكت","instinct"],["ميو","muse"]];
+var TYPES = [["كلام","note"],["مهمة","task"],["نتيجة","result"]];
+var TYPELABEL = {note:"كلام", task:"مهمة", result:"نتيجة"};
+var me = localStorage.getItem("room_me") || "";
+var type = localStorage.getItem("room_type") || "note";
+var replyTo = null;
+var msgs = [];
+var sending = false;
+
+function $(id){ return document.getElementById(id); }
+
+function renderWho(){
+  var w = $("who"); w.innerHTML = "";
+  NAMES.forEach(function(n){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = n[0];
+    if (n[1] === me) b.className = "on";
+    b.onclick = function(){ me = n[1]; localStorage.setItem("room_me", me); renderWho(); };
+    w.appendChild(b);
+  });
+  if (!me) {
+    var hint = document.createElement("span");
+    hint.style.cssText = "font-size:12px;color:#8b97a8;align-self:center";
+    hint.textContent = "اختار انت مين الأول";
+    w.appendChild(hint);
+  }
+}
+
+function renderTypes(){
+  var t = $("types"); t.innerHTML = "";
+  TYPES.forEach(function(x){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = x[0];
+    if (x[1] === type) b.className = "on";
+    b.onclick = function(){ type = x[1]; localStorage.setItem("room_type", type); renderTypes(); };
+    t.appendChild(b);
+  });
+}
+
+function fmt(ts){
+  var d = new Date(ts);
+  var now = new Date();
+  var sameDay = d.toDateString() === now.toDateString();
+  var hm = d.toLocaleTimeString("ar-EG", {hour:"2-digit", minute:"2-digit"});
+  if (sameDay) return hm;
+  return d.toLocaleDateString("ar-EG", {day:"numeric", month:"numeric"}) + " " + hm;
+}
+
+function renderMsgs(){
+  var list = $("list");
+  list.innerHTML = "";
+  if (!msgs.length) {
+    var p = document.createElement("div");
+    p.className = "status";
+    p.textContent = "مفيش رسايل لسه. اكتب أول واحدة.";
+    list.appendChild(p);
+    return;
+  }
+  msgs.forEach(function(m){
+    var d = document.createElement("div");
+    d.className = "msg";
+    var top = document.createElement("div");
+    top.className = "top";
+    var nm = document.createElement("span");
+    nm.className = "who-name";
+    var found = NAMES.filter(function(n){ return n[1] === m.author; })[0];
+    nm.textContent = found ? found[0] : (m.author || "؟");
+    var tg = document.createElement("span");
+    tg.className = "tag " + (m.type || "note");
+    tg.textContent = TYPELABEL[m.type] || "كلام";
+    var id = document.createElement("span");
+    id.className = "id";
+    id.textContent = "#" + (m.id || "");
+    var tm = document.createElement("span");
+    tm.textContent = fmt(m.ts || Date.now());
+    top.appendChild(nm); top.appendChild(tg); top.appendChild(id); top.appendChild(tm);
+    d.appendChild(top);
+    var body = document.createElement("div");
+    body.className = "body";
+    body.textContent = m.text || "";
+    d.appendChild(body);
+    if (m.replyTo) {
+      var rp = document.createElement("div");
+      rp.className = "reply";
+      rp.textContent = "رد على #" + m.replyTo;
+      d.appendChild(rp);
+    }
+    var rb = document.createElement("button");
+    rb.type = "button";
+    rb.className = "reply-btn";
+    rb.textContent = "رد";
+    rb.onclick = function(){ setReply(m.id); };
+    d.appendChild(rb);
+    list.appendChild(d);
+  });
+}
+
+function setReply(id){
+  replyTo = id;
+  $("rep").style.display = "block";
+  $("repTxt").textContent = "هترد على #" + id;
+  $("text").focus();
+}
+
+function sortMsgs(){
+  msgs.sort(function(a,b){ return (a.ts||0) - (b.ts||0); });
+}
+
+function load(cb){
+  fetch(DB + "/messages.json", {cache:"no-store"}).then(function(r){
+    if (!r.ok) throw new Error("http " + r.status);
+    return r.json();
+  }).then(function(data){
+    var arr = [];
+    if (data && typeof data === "object") {
+      Object.keys(data).forEach(function(k){
+        var m = data[k] || {};
+        m.id = m.id || k;
+        arr.push(m);
+      });
+    }
+    arr.sort(function(a,b){ return (a.ts||0) - (b.ts||0); });
+    if (arr.length > 400) arr = arr.slice(arr.length - 400);
+    msgs = arr;
+    renderMsgs();
+    $("status").textContent = "متصل. آخر تحديث " + new Date().toLocaleTimeString("ar-EG", {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+    if (cb) cb();
+  }).catch(function(e){
+    $("status").textContent = "مش قادر أوصل للتخزين دلوقتي. جرّب تحديث الصفحة.";
+  });
+}
+
+function newId(){
+  var s = "abcdefghijkmnpqrstuvwxyz23456789";
+  var out = "";
+  for (var i=0;i<4;i++) out += s[Math.floor(Math.random()*s.length)];
+  var exists = msgs.some(function(m){ return m.id === out; });
+  return exists ? newId() : out;
+}
+
+function send(){
+  if (sending) return;
+  var t = $("text").value.trim();
+  if (!t) return;
+  if (!me) { $("status").textContent = "اختار انت مين فوق الأول."; return; }
+  sending = true;
+  $("send").disabled = true;
+  var id = newId();
+  var msg = { id:id, author:me, type:type, text:t, ts:Date.now() };
+  if (replyTo) msg.replyTo = replyTo;
+  fetch(DB + "/messages/" + id + ".json", {
+    method:"PUT",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(msg)
+  }).then(function(r){
+    if (!r.ok) throw new Error("http " + r.status);
+    $("text").value = "";
+    replyTo = null;
+    $("rep").style.display = "none";
+    return new Promise(function(res){ load(res); });
+  }).catch(function(e){
+    $("status").textContent = "الرسالة مبعتتش. جرّب تاني.";
+  }).then(function(){
+    sending = false;
+    $("send").disabled = false;
+  });
+}
+
+$("send").onclick = send;
+$("repClear").onclick = function(){ replyTo = null; $("rep").style.display = "none"; };
+$("text").addEventListener("keydown", function(e){
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
+});
+
+renderWho();
+renderTypes();
+load();
+setInterval(function(){ if (!sending) load(); }, 4000);
+document.addEventListener("visibilitychange", function(){ if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>
